@@ -3,6 +3,7 @@
 
   const STORAGE_KEY = "medigest_saas_data_v2";
   const SESSION_KEY = "medigest_saas_session_v2";
+  const DB_CONFIG_KEY = "medigest_saas_db_config_v1";
 
   const ROLE_LABELS = {
     SUPER_ADMIN: "Super Utilisateur",
@@ -427,6 +428,9 @@
   let currentUserId = loadSessionUserId();
   let currentView = "dashboard";
   let superAdminHospitalFilter = "all";
+  let dbConfig = loadDbConfig();
+  let lastSyncedIds = snapshotIds(state);
+  let isSyncingDb = false;
 
   // DOM References
   const authScreen = document.getElementById("auth-screen");
@@ -436,6 +440,10 @@
   const loginPasswordInput = document.getElementById("login-password");
   const loginError = document.getElementById("login-error");
   const quickAccountsList = document.getElementById("quick-accounts-list");
+  const authDbBadge = document.getElementById("auth-db-badge");
+  const authDbConfigBtn = document.getElementById("auth-db-config-btn");
+  const sidebarDbBtn = document.getElementById("sidebar-db-btn");
+  const sidebarDbLabel = document.getElementById("sidebar-db-label");
 
   const sidebar = document.getElementById("sidebar");
   const sidebarOverlay = document.getElementById("sidebar-overlay");
@@ -469,11 +477,375 @@
     return createInitialData();
   }
 
-  function saveState() {
+  function saveState(skipRemoteSync = false) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (_) {
       // Ignore quota errors
+    }
+    if (!skipRemoteSync && isDbConnected()) {
+      syncDiffToSupabase();
+    }
+  }
+
+  function snapshotIds(data) {
+    const tables = ["hospitals", "users", "services", "staff", "patients", "appointments", "beds"];
+    const snap = {};
+    tables.forEach((t) => {
+      snap[t] = (data[t] || []).map((r) => r.id);
+    });
+    return snap;
+  }
+
+  function loadDbConfig() {
+    try {
+      const raw = localStorage.getItem(DB_CONFIG_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.url && parsed.anonKey) {
+          return parsed;
+        }
+      }
+    } catch (_) {
+      // Ignore
+    }
+    return null;
+  }
+
+  function saveDbConfig(cfg) {
+    dbConfig = cfg;
+    try {
+      if (cfg) localStorage.setItem(DB_CONFIG_KEY, JSON.stringify(cfg));
+      else localStorage.removeItem(DB_CONFIG_KEY);
+    } catch (_) {
+      // Ignore
+    }
+    updateDbStatusUI();
+  }
+
+  function isDbConnected() {
+    return Boolean(dbConfig && dbConfig.url && dbConfig.anonKey);
+  }
+
+  function updateDbStatusUI() {
+    if (isDbConnected()) {
+      authDbBadge.textContent = "Connectée : Supabase (PostgreSQL)";
+      authDbBadge.className = "badge badge-success";
+      authDbConfigBtn.textContent = "Gérer la base";
+      sidebarDbLabel.textContent = isSyncingDb ? "Base : Synchronisation..." : "Base : Supabase (En ligne)";
+    } else {
+      authDbBadge.textContent = "Stockage local (navigateur)";
+      authDbBadge.className = "badge badge-warning";
+      authDbConfigBtn.textContent = "Connecter une base";
+      sidebarDbLabel.textContent = "Base : Locale (Navigateur)";
+    }
+  }
+
+  const DB_MAPPERS = {
+    hospitals: {
+      toDb: (r) => ({
+        id: r.id,
+        name: r.name,
+        finess: r.finess || "",
+        siret: r.siret || "",
+        city: r.city || "",
+        address: r.address || "",
+        phone: r.phone || "",
+        plan: r.plan || "Pro",
+        monthly_fee: Number(r.monthlyFee) || 0,
+        status: r.status || "Actif",
+        total_beds: Number(r.totalBeds) || 0,
+        created_at: r.createdAt || "",
+      }),
+      fromDb: (r) => ({
+        id: r.id,
+        name: r.name,
+        finess: r.finess || "",
+        siret: r.siret || "",
+        city: r.city || "",
+        address: r.address || "",
+        phone: r.phone || "",
+        plan: r.plan || "Pro",
+        monthlyFee: Number(r.monthly_fee) || 0,
+        status: r.status || "Actif",
+        totalBeds: Number(r.total_beds) || 0,
+        createdAt: r.created_at || "",
+      }),
+    },
+    users: {
+      toDb: (r) => ({
+        id: r.id,
+        name: r.name,
+        email: r.email,
+        password: r.password,
+        role: r.role,
+        hospital_id: r.hospitalId || null,
+        service_id: r.serviceId || null,
+        staff_id: r.staffId || null,
+        phone: r.phone || "",
+        active: Boolean(r.active),
+      }),
+      fromDb: (r) => ({
+        id: r.id,
+        name: r.name,
+        email: r.email,
+        password: r.password,
+        role: r.role,
+        hospitalId: r.hospital_id || null,
+        serviceId: r.service_id || null,
+        staffId: r.staff_id || null,
+        phone: r.phone || "",
+        active: r.active !== false,
+      }),
+    },
+    services: {
+      toDb: (r) => ({
+        id: r.id,
+        hospital_id: r.hospitalId,
+        name: r.name,
+        code: r.code,
+        building: r.building || "",
+        beds_capacity: Number(r.bedsCapacity) || 0,
+        head_staff_id: r.headStaffId || "",
+        status: r.status || "Opérationnel",
+        description: r.description || "",
+      }),
+      fromDb: (r) => ({
+        id: r.id,
+        hospitalId: r.hospital_id,
+        name: r.name,
+        code: r.code,
+        building: r.building || "",
+        bedsCapacity: Number(r.beds_capacity) || 0,
+        headStaffId: r.head_staff_id || "",
+        status: r.status || "Opérationnel",
+        description: r.description || "",
+      }),
+    },
+    staff: {
+      toDb: (r) => ({
+        id: r.id,
+        hospital_id: r.hospitalId,
+        service_id: r.serviceId || "",
+        name: r.name,
+        role: r.role,
+        specialty: r.specialty || "",
+        phone: r.phone || "",
+        email: r.email || "",
+        availability: r.availability || "En service",
+        is_service_head: Boolean(r.isServiceHead),
+        user_id: r.userId || null,
+      }),
+      fromDb: (r) => ({
+        id: r.id,
+        hospitalId: r.hospital_id,
+        serviceId: r.service_id || "",
+        name: r.name,
+        role: r.role,
+        specialty: r.specialty || "",
+        phone: r.phone || "",
+        email: r.email || "",
+        availability: r.availability || "En service",
+        isServiceHead: Boolean(r.is_service_head),
+        userId: r.user_id || null,
+      }),
+    },
+    patients: {
+      toDb: (r) => ({
+        id: r.id,
+        hospital_id: r.hospitalId,
+        service_id: r.serviceId || "",
+        doctor_id: r.doctorId || "",
+        dossier: r.dossier,
+        name: r.name,
+        age: Number(r.age) || 0,
+        gender: r.gender || "",
+        blood_group: r.bloodGroup || "",
+        phone: r.phone || "",
+        status: r.status || "En consultation",
+        admission_date: r.admissionDate || "",
+        diagnosis: r.diagnosis || "",
+      }),
+      fromDb: (r) => ({
+        id: r.id,
+        hospitalId: r.hospital_id,
+        serviceId: r.service_id || "",
+        doctorId: r.doctor_id || "",
+        dossier: r.dossier,
+        name: r.name,
+        age: Number(r.age) || 0,
+        gender: r.gender || "",
+        bloodGroup: r.blood_group || "",
+        phone: r.phone || "",
+        status: r.status || "En consultation",
+        admissionDate: r.admission_date || "",
+        diagnosis: r.diagnosis || "",
+      }),
+    },
+    appointments: {
+      toDb: (r) => ({
+        id: r.id,
+        hospital_id: r.hospitalId,
+        service_id: r.serviceId || "",
+        patient_id: r.patientId,
+        doctor_id: r.doctorId || "",
+        date: r.date,
+        time: r.time,
+        reason: r.reason || "",
+        status: r.status || "Planifié",
+      }),
+      fromDb: (r) => ({
+        id: r.id,
+        hospitalId: r.hospital_id,
+        serviceId: r.service_id || "",
+        patientId: r.patient_id,
+        doctorId: r.doctor_id || "",
+        date: r.date,
+        time: r.time,
+        reason: r.reason || "",
+        status: r.status || "Planifié",
+      }),
+    },
+    beds: {
+      toDb: (r) => ({
+        id: r.id,
+        hospital_id: r.hospitalId,
+        service_id: r.serviceId || "",
+        code: r.code,
+        status: r.status || "Disponible",
+        patient_id: r.patientId || "",
+      }),
+      fromDb: (r) => ({
+        id: r.id,
+        hospitalId: r.hospital_id,
+        serviceId: r.service_id || "",
+        code: r.code,
+        status: r.status || "Disponible",
+        patientId: r.patient_id || "",
+      }),
+    },
+  };
+
+  async function supabaseRequest(cfg, endpoint, options = {}) {
+    const cleanUrl = cfg.url.replace(/\/+$/, "");
+    const headers = {
+      apikey: cfg.anonKey,
+      Authorization: `Bearer ${cfg.anonKey}`,
+      "Content-Type": "application/json",
+      ...(options.headers || {}),
+    };
+    const response = await fetch(`${cleanUrl}/rest/v1/${endpoint}`, {
+      ...options,
+      headers,
+    });
+    if (!response.ok) {
+      let msg = `Erreur HTTP ${response.status}`;
+      try {
+        const body = await response.json();
+        if (body && body.message) msg = body.message;
+      } catch (_) {
+        // Ignore parse error
+      }
+      throw new Error(msg);
+    }
+    if (response.status === 204) return null;
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
+  }
+
+  async function pullFromSupabase(cfg = dbConfig, silent = false) {
+    if (!cfg || !cfg.url || !cfg.anonKey) return { ok: false };
+    const tables = Object.keys(DB_MAPPERS);
+    isSyncingDb = true;
+    updateDbStatusUI();
+    try {
+      const results = await Promise.all(
+        tables.map((t) => supabaseRequest(cfg, `${t}?select=*`))
+      );
+      const remoteData = {};
+      let totalRows = 0;
+      tables.forEach((t, idx) => {
+        const rows = Array.isArray(results[idx]) ? results[idx] : [];
+        totalRows += rows.length;
+        remoteData[t] = rows.map(DB_MAPPERS[t].fromDb);
+      });
+
+      if (totalRows > 0 && remoteData.users.length > 0) {
+        state = remoteData;
+        lastSyncedIds = snapshotIds(state);
+        saveState(true);
+        renderAuthOrApp();
+        if (!silent) showToast("Données chargées depuis Supabase.");
+      } else if (!silent) {
+        showToast("Connexion réussie : la base Supabase est vide.");
+      }
+      return { ok: true, totalRows };
+    } catch (err) {
+      if (!silent) showToast(`Erreur Supabase : ${err.message}`);
+      return { ok: false, error: err.message };
+    } finally {
+      isSyncingDb = false;
+      updateDbStatusUI();
+    }
+  }
+
+  async function pushAllToSupabase(cfg = dbConfig) {
+    if (!cfg || !cfg.url || !cfg.anonKey) return { ok: false };
+    const tables = Object.keys(DB_MAPPERS);
+    isSyncingDb = true;
+    updateDbStatusUI();
+    try {
+      for (const t of tables) {
+        const rows = (state[t] || []).map(DB_MAPPERS[t].toDb);
+        if (rows.length > 0) {
+          await supabaseRequest(cfg, `${t}?on_conflict=id`, {
+            method: "POST",
+            headers: { Prefer: "resolution=merge-duplicates" },
+            body: JSON.stringify(rows),
+          });
+        }
+      }
+      lastSyncedIds = snapshotIds(state);
+      showToast("Toutes les données ont été envoyées vers Supabase.");
+      return { ok: true };
+    } catch (err) {
+      showToast(`Échec d'envoi Supabase : ${err.message}`);
+      return { ok: false, error: err.message };
+    } finally {
+      isSyncingDb = false;
+      updateDbStatusUI();
+    }
+  }
+
+  async function syncDiffToSupabase() {
+    if (!isDbConnected()) return;
+    const tables = Object.keys(DB_MAPPERS);
+    isSyncingDb = true;
+    updateDbStatusUI();
+    try {
+      for (const t of tables) {
+        const currentRows = state[t] || [];
+        const currentIds = new Set(currentRows.map((r) => r.id));
+        const removedIds = (lastSyncedIds[t] || []).filter((id) => !currentIds.has(id));
+        if (removedIds.length > 0) {
+          await supabaseRequest(dbConfig, `${t}?id=in.(${removedIds.map(encodeURIComponent).join(",")})`, {
+            method: "DELETE",
+          });
+        }
+        if (currentRows.length > 0) {
+          await supabaseRequest(dbConfig, `${t}?on_conflict=id`, {
+            method: "POST",
+            headers: { Prefer: "resolution=merge-duplicates" },
+            body: JSON.stringify(currentRows.map(DB_MAPPERS[t].toDb)),
+          });
+        }
+      }
+      lastSyncedIds = snapshotIds(state);
+    } catch (err) {
+      showToast(`Synchronisation Supabase impossible : ${err.message}`);
+    } finally {
+      isSyncingDb = false;
+      updateDbStatusUI();
     }
   }
 
@@ -1617,6 +1989,7 @@
   }
 
   function renderAuthOrApp() {
+    updateDbStatusUI();
     const user = getCurrentUser();
     if (!user) {
       authScreen.hidden = false;
@@ -1628,6 +2001,107 @@
     authScreen.hidden = true;
     appShell.hidden = false;
     renderApp();
+  }
+
+  function openDatabaseModal() {
+    const connected = isDbConnected();
+    openModal(
+      "Connexion Base de Données (Supabase PostgreSQL)",
+      `
+      <div class="alert-info" style="margin-bottom:14px">
+        ${
+          connected
+            ? "Votre application est actuellement connectée à une base de données distante <strong>Supabase (PostgreSQL)</strong>."
+            : "Actuellement, l'application utilise le <strong>stockage local du navigateur</strong>. Connectez un projet gratuit <strong>Supabase</strong> pour partager vos données en temps réel entre tous vos appareils."
+        }
+      </div>
+
+      <form id="db-config-form" class="form-grid">
+        <div class="form-group full">
+          <label for="db-url">URL du projet Supabase</label>
+          <input id="db-url" type="url" required value="${escapeHtml(dbConfig ? dbConfig.url : "")}" placeholder="https://votre-projet.supabase.co" />
+        </div>
+        <div class="form-group full">
+          <label for="db-key">Clé publique API (anon / publishable key)</label>
+          <input id="db-key" required value="${escapeHtml(dbConfig ? dbConfig.anonKey : "")}" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." />
+        </div>
+        <div id="db-form-error" class="alert-error full" hidden></div>
+        <div class="form-actions">
+          ${connected ? `<button type="button" id="db-disconnect-btn" class="btn btn-danger">Déconnecter</button>` : ""}
+          <button type="submit" class="btn btn-primary">${connected ? "Tester & Mettre à jour" : "Tester & Connecter"}</button>
+        </div>
+      </form>
+
+      ${
+        connected
+          ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
+              <button type="button" id="db-pull-btn" class="btn btn-secondary btn-sm">Charger depuis Supabase</button>
+              <button type="button" id="db-push-btn" class="btn btn-secondary btn-sm">Envoyer les données locales vers Supabase</button>
+            </div>`
+          : ""
+      }
+
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+        <strong style="display:block;font-size:0.86rem;margin-bottom:6px">Étapes rapides (1 minute sur supabase.com) :</strong>
+        <ol style="margin:0 0 10px 18px;padding:0;font-size:0.82rem;color:var(--text-muted)">
+          <li>Créez un projet gratuit sur <strong>supabase.com</strong>.</li>
+          <li>Dans <strong>SQL Editor</strong>, exécutez le fichier <code>schema.sql</code> du projet pour créer les 7 tables (<code>hospitals</code>, <code>users</code>, <code>services</code>, <code>staff</code>, <code>patients</code>, <code>appointments</code>, <code>beds</code>).</li>
+          <li>Dans <strong>Project Settings &gt; API</strong>, copiez l'URL et la clé <code>anon public</code> ci-dessus.</li>
+        </ol>
+      </div>
+      `
+    );
+
+    const errBox = document.getElementById("db-form-error");
+    document.getElementById("db-config-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errBox.hidden = true;
+      const candidate = {
+        provider: "supabase",
+        url: document.getElementById("db-url").value.trim().replace(/\/+$/, ""),
+        anonKey: document.getElementById("db-key").value.trim(),
+      };
+      try {
+        await supabaseRequest(candidate, "hospitals?select=id&limit=1");
+        saveDbConfig(candidate);
+        const pullRes = await pullFromSupabase(candidate, true);
+        if (pullRes.ok && pullRes.totalRows === 0) {
+          await pushAllToSupabase(candidate);
+        } else {
+          renderAuthOrApp();
+        }
+        closeModal();
+        showToast("Base Supabase connectée avec succès !");
+      } catch (err) {
+        errBox.textContent = `Connexion refusée : ${err.message}. Vérifiez l'URL, la clé API et que schema.sql a bien été exécuté.`;
+        errBox.hidden = false;
+      }
+    });
+
+    const disconnectBtn = document.getElementById("db-disconnect-btn");
+    if (disconnectBtn) {
+      disconnectBtn.addEventListener("click", () => {
+        saveDbConfig(null);
+        closeModal();
+        showToast("Retour au stockage local du navigateur.");
+      });
+    }
+
+    const pullBtn = document.getElementById("db-pull-btn");
+    if (pullBtn) {
+      pullBtn.addEventListener("click", async () => {
+        await pullFromSupabase(dbConfig, false);
+        closeModal();
+      });
+    }
+
+    const pushBtn = document.getElementById("db-push-btn");
+    if (pushBtn) {
+      pushBtn.addEventListener("click", async () => {
+        await pushAllToSupabase(dbConfig);
+        closeModal();
+      });
+    }
   }
 
   // Modal helpers
@@ -2857,6 +3331,12 @@
     );
   });
 
+  authDbConfigBtn.addEventListener("click", openDatabaseModal);
+  sidebarDbBtn.addEventListener("click", openDatabaseModal);
+
   // Init
   renderAuthOrApp();
+  if (isDbConnected()) {
+    pullFromSupabase(dbConfig, true);
+  }
 })();
