@@ -3,7 +3,7 @@
   "name": "Create a to-do app",
   "createdAt": "2026-12-16T17:20:02.716Z",
   "filename": "0c9721dc-f812-45d6-b57f-f7f70d1d6d30.json",
-  "geminiStarted": false,
+  "geminiStarted": true,
   "messages": [
     {
       "id": "9d7b8bc8-24ca-49bb-b3c1-5e1a76e109fb",
@@ -14,6 +14,30 @@
       "client_type": "gemini-bridge",
       "parent_message_id": null,
       "created_at": "2026-12-16T17:25:05.417Z",
+      "sender": "ios",
+      "is_cancelled": false
+    },
+    {
+      "id": "ad894f82-8c8c-41b1-a61e-959730d799ba",
+      "role": "agent",
+      "content": "Bien sûr, pas de problème ! Nous allons communiquer uniquement en français.\n\nVotre projet est actuellement vide et prêt pour la création de votre application de liste de tâches (**To-Do App**), entièrement en français.\n\nComment souhaitez-vous commencer ? Vous pouvez par exemple me dire :\n- **Les fonctionnalités souhaitées** (ajouter, modifier, cocher, supprimer des tâches, catégories, dates limites, priorités, mode sombre, etc.) ;\n- **Le style ou le design** que vous préférez (minimaliste, coloré, moderne, etc.) ;\n- Ou tout simplement me demander de créer directement une première version complète et prête à l'emploi.\n\nQue voulez-vous que je crée pour vous ?",
+      "status": "completed",
+      "model": "gemini-3.8-flash-high",
+      "client_type": "gemini-bridge",
+      "parent_message_id": "9d7b8bc8-24ca-49bb-b3c1-5e1a76e109fb",
+      "created_at": "2026-12-16T17:25:26.026Z",
+      "sender": "macOS",
+      "is_cancelled": false
+    },
+    {
+      "id": "6814d291-0d0f-426b-9b75-b88123e38a50",
+      "role": "user",
+      "content": "je veux que tu change le type application gestion veux que tu fais la gestion des hôpitaux",
+      "status": "pending",
+      "model": "gemini-4-hydrogen-high",
+      "client_type": "gemini-bridge",
+      "parent_message_id": null,
+      "created_at": "2026-12-16T17:26:21.426Z",
       "sender": "ios",
       "is_cancelled": false
     }
