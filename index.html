@@ -3,15 +3,59 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MédiGest — Gestion des Hôpitaux</title>
+  <title>MédiGest SaaS — Plateforme de Gestion Hospitalière Multi-Établissements</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Overlay mobile -->
+  <!-- Écran de connexion SaaS -->
+  <section id="auth-screen" class="auth-screen">
+    <div class="auth-layout">
+      <div class="auth-card">
+        <div class="brand auth-brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M12 5v14M5 12h14" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <span class="brand-name">MédiGest SaaS</span>
+            <span class="brand-sub">Plateforme Multi-Hôpitaux &amp; Gouvernance Clinique</span>
+          </div>
+        </div>
+
+        <h1 class="auth-title">Connexion à votre espace</h1>
+        <p class="auth-desc">
+          Accédez à la plateforme en tant que <strong>Super Utilisateur</strong>, <strong>Directeur Général (DG)</strong> d'établissement ou <strong>Responsable de service</strong>.
+        </p>
+
+        <form id="login-form" class="auth-form">
+          <div class="form-group">
+            <label for="login-email">Adresse e-mail professionnelle</label>
+            <input id="login-email" type="email" required placeholder="ex: dg.pompidou@aphp.fr" autocomplete="username" />
+          </div>
+          <div class="form-group">
+            <label for="login-password">Mot de passe</label>
+            <input id="login-password" type="password" required placeholder="Votre mot de passe" autocomplete="current-password" />
+          </div>
+          <div id="login-error" class="alert-error" hidden></div>
+          <button type="submit" class="btn btn-primary btn-full">Se connecter</button>
+        </form>
+      </div>
+
+      <aside class="auth-accounts-card">
+        <h2>Comptes enregistrés (accès direct)</h2>
+        <p class="auth-desc">
+          Chaque établissement (société) possède son propre espace isolé. Cliquez sur un compte pour tester son niveau d'accès :
+        </p>
+        <div id="quick-accounts-list" class="quick-accounts-list"></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- Interface SaaS principale -->
+  <div id="app-shell" class="app-shell" hidden>
     <div id="sidebar-overlay" class="sidebar-overlay" aria-hidden="true"></div>
 
-    <!-- Barre latérale -->
     <aside id="sidebar" class="sidebar" aria-label="Navigation principale">
       <div class="sidebar-header">
         <div class="brand">
@@ -21,8 +65,8 @@
             </svg>
           </div>
           <div>
-            <span class="brand-name">MédiGest</span>
-            <span class="brand-sub">Gestion des Hôpitaux</span>
+            <span class="brand-name">MédiGest SaaS</span>
+            <span class="brand-sub" id="sidebar-tenant-label">Plateforme</span>
           </div>
         </div>
         <button id="close-sidebar-btn" class="icon-btn mobile-only" aria-label="Fermer le menu">
@@ -32,75 +76,41 @@
         </button>
       </div>
 
-      <div class="hospital-switcher">
-        <label for="global-hospital-filter">Établissement actif</label>
+      <div class="session-box">
+        <div class="session-user">
+          <strong id="session-user-name">—</strong>
+          <span id="session-user-email" class="session-email">—</span>
+        </div>
+        <span id="session-role-badge" class="badge badge-info">Rôle</span>
+      </div>
+
+      <!-- Sélecteur d'établissement (visible uniquement pour Super Utilisateur) -->
+      <div id="superadmin-tenant-switcher" class="hospital-switcher" hidden>
+        <label for="global-hospital-filter">Filtrer par société (hôpital)</label>
         <select id="global-hospital-filter">
-          <option value="all">Tous les hôpitaux</option>
+          <option value="all">Toutes les sociétés</option>
         </select>
       </div>
 
-      <nav class="nav-menu">
-        <button class="nav-item active" data-view="dashboard">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="3" width="7" height="9" rx="1.5"/>
-            <rect x="14" y="3" width="7" height="5" rx="1.5"/>
-            <rect x="14" y="12" width="7" height="9" rx="1.5"/>
-            <rect x="3" y="16" width="7" height="5" rx="1.5"/>
-          </svg>
-          <span>Tableau de bord</span>
-        </button>
-        <button class="nav-item" data-view="hospitals">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4M12 7v4M10 9h4"/>
-          </svg>
-          <span>Hôpitaux</span>
-          <span class="nav-badge" id="badge-hospitals">0</span>
-        </button>
-        <button class="nav-item" data-view="patients">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-            <circle cx="9" cy="7" r="4"/>
-            <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
-          </svg>
-          <span>Patients</span>
-          <span class="nav-badge" id="badge-patients">0</span>
-        </button>
-        <button class="nav-item" data-view="staff">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/>
-            <path d="M4 21v-1a6 6 0 0 1 12 0v1"/>
-            <path d="M19 8v6M16 11h6" stroke-linecap="round"/>
-          </svg>
-          <span>Personnel médical</span>
-          <span class="nav-badge" id="badge-staff">0</span>
-        </button>
-        <button class="nav-item" data-view="appointments">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="4" width="18" height="18" rx="2"/>
-            <path d="M16 2v4M8 2v4M3 10h18"/>
-          </svg>
-          <span>Rendez-vous</span>
-          <span class="nav-badge" id="badge-appointments">0</span>
-        </button>
-        <button class="nav-item" data-view="beds">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M2 18v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8M2 14h20M6 10V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v3"/>
-          </svg>
-          <span>Lits &amp; Chambres</span>
-        </button>
-      </nav>
+      <nav id="nav-menu" class="nav-menu"></nav>
 
       <div class="sidebar-footer">
         <button id="export-data-btn" class="btn btn-ghost btn-sm btn-full">
-          Exporter les données (.json)
+          Exporter la base (.json)
         </button>
+        <button id="import-data-btn" class="btn btn-ghost btn-sm btn-full">
+          Importer une sauvegarde (.json)
+        </button>
+        <input id="import-file-input" type="file" accept="application/json" hidden />
         <button id="reset-demo-btn" class="btn btn-ghost btn-sm btn-full danger-text">
-          Réinitialiser les données démo
+          Réinitialiser les données initiales
+        </button>
+        <button id="logout-btn" class="btn btn-secondary btn-sm btn-full">
+          Déconnexion
         </button>
       </div>
     </aside>
 
-    <!-- Zone principale -->
     <div class="main-wrapper">
       <header class="topbar">
         <div class="topbar-left">
@@ -111,73 +121,94 @@
           </button>
           <div>
             <h1 id="page-title">Tableau de bord</h1>
-            <p id="page-subtitle" class="subtitle">Vue d'ensemble des établissements et des soins</p>
+            <p id="page-subtitle" class="subtitle">Chargement...</p>
           </div>
         </div>
-        <div class="topbar-actions">
-          <button id="quick-add-patient-btn" class="btn btn-secondary btn-sm">
-            + Patient
-          </button>
-          <button id="quick-add-appointment-btn" class="btn btn-primary btn-sm">
-            + Rendez-vous
-          </button>
-        </div>
+        <div id="topbar-actions" class="topbar-actions"></div>
       </header>
 
       <main id="main-content" class="main-content">
-        <!-- Vue Tableau de bord -->
-        <section id="view-dashboard" class="view active">
+        <!-- 1. Tableau de bord (adaptatif selon le rôle) -->
+        <section id="view-dashboard" class="view">
           <div class="kpi-grid" id="dashboard-kpis"></div>
-
-          <div class="dashboard-grid">
-            <article class="card">
-              <div class="card-header">
-                <h2>Occupation par hôpital</h2>
-                <button class="btn-link" data-goto="hospitals">Voir tout</button>
-              </div>
-              <div id="dashboard-occupancy" class="occupancy-list"></div>
-            </article>
-
-            <article class="card">
-              <div class="card-header">
-                <h2>Prochains rendez-vous</h2>
-                <button class="btn-link" data-goto="appointments">Voir tout</button>
-              </div>
-              <div id="dashboard-appointments" class="compact-list"></div>
-            </article>
-          </div>
-
-          <article class="card">
-            <div class="card-header">
-              <h2>Admissions et urgences récentes</h2>
-              <button class="btn-link" data-goto="patients">Gérer les patients</button>
-            </div>
-            <div id="dashboard-patients" class="table-responsive"></div>
-          </article>
+          <div class="dashboard-grid" id="dashboard-panels"></div>
+          <article class="card" id="dashboard-bottom-card"></article>
         </section>
 
-        <!-- Vue Hôpitaux -->
+        <!-- 2. Sociétés / Hôpitaux (Super Admin) -->
         <section id="view-hospitals" class="view">
           <div class="toolbar">
             <div class="search-box">
-              <input type="search" id="search-hospitals" placeholder="Rechercher un hôpital, une ville ou un service..." />
+              <input type="search" id="search-hospitals" placeholder="Rechercher une société (nom, ville, FINESS, DG)..." />
             </div>
             <select id="filter-hospital-status" class="filter-select">
               <option value="all">Tous les statuts</option>
-              <option value="Opérationnel">Opérationnel</option>
+              <option value="Actif">Actif</option>
               <option value="Sous tension">Sous tension</option>
-              <option value="Saturé">Saturé</option>
+              <option value="Suspendu">Suspendu</option>
             </select>
-            <button id="add-hospital-btn" class="btn btn-primary">+ Nouvel hôpital</button>
+            <button id="add-hospital-btn" class="btn btn-primary">+ Créer un hôpital (Société)</button>
           </div>
           <div id="hospitals-grid" class="cards-grid"></div>
         </section>
 
-        <!-- Vue Patients -->
+        <!-- 3. Directeurs Généraux (Super Admin) -->
+        <section id="view-directors" class="view">
+          <div class="toolbar">
+            <div class="search-box">
+              <input type="search" id="search-directors" placeholder="Rechercher un DG par nom, email ou hôpital..." />
+            </div>
+            <button id="add-director-btn" class="btn btn-primary">+ Créer un compte DG</button>
+          </div>
+          <div class="card">
+            <div id="directors-table-container" class="table-responsive"></div>
+          </div>
+        </section>
+
+        <!-- 4. Services hospitaliers (DG & Super Admin en lecture/audit) -->
+        <section id="view-services" class="view">
+          <div class="toolbar">
+            <div class="search-box">
+              <input type="search" id="search-services" placeholder="Rechercher un service, code, bâtiment ou responsable..." />
+            </div>
+            <select id="filter-service-status" class="filter-select">
+              <option value="all">Tous les statuts</option>
+              <option value="Opérationnel">Opérationnel</option>
+              <option value="Saturé">Saturé</option>
+              <option value="Maintenance">Maintenance</option>
+            </select>
+            <button id="add-service-btn" class="btn btn-primary">+ Créer un service</button>
+          </div>
+          <div id="services-grid" class="cards-grid"></div>
+        </section>
+
+        <!-- 5. Personnel & Responsables de services (DG & Super Admin) -->
+        <section id="view-staff" class="view">
+          <div class="toolbar">
+            <div class="search-box">
+              <input type="search" id="search-staff" placeholder="Rechercher un membre, fonction ou service..." />
+            </div>
+            <select id="filter-staff-service" class="filter-select">
+              <option value="all">Tous les services</option>
+            </select>
+            <select id="filter-staff-role" class="filter-select">
+              <option value="all">Toutes fonctions</option>
+              <option value="Responsable de service">Responsables de service</option>
+              <option value="Médecin spécialiste">Médecins spécialistes</option>
+              <option value="Chirurgien">Chirurgiens</option>
+              <option value="Infirmier(ère) major">Infirmiers majors</option>
+              <option value="Infirmier(ère)">Infirmiers(ères)</option>
+            </select>
+            <button id="add-staff-btn" class="btn btn-primary">+ Ajouter un personnel</button>
+          </div>
+          <div id="staff-grid" class="cards-grid"></div>
+        </section>
+
+        <!-- 6. Patients -->
         <section id="view-patients" class="view">
           <div class="toolbar">
             <div class="search-box">
-              <input type="search" id="search-patients" placeholder="Rechercher par nom, dossier ou diagnostic..." />
+              <input type="search" id="search-patients" placeholder="Rechercher par nom, N° dossier ou diagnostic..." />
             </div>
             <select id="filter-patient-status" class="filter-select">
               <option value="all">Tous les statuts</option>
@@ -196,25 +227,7 @@
           </div>
         </section>
 
-        <!-- Vue Personnel médical -->
-        <section id="view-staff" class="view">
-          <div class="toolbar">
-            <div class="search-box">
-              <input type="search" id="search-staff" placeholder="Rechercher un médecin, infirmier ou spécialité..." />
-            </div>
-            <select id="filter-staff-availability" class="filter-select">
-              <option value="all">Toutes disponibilités</option>
-              <option value="En service">En service</option>
-              <option value="De garde">De garde</option>
-              <option value="En consultation">En consultation</option>
-              <option value="Repos">Repos</option>
-            </select>
-            <button id="add-staff-btn" class="btn btn-primary">+ Nouveau membre</button>
-          </div>
-          <div id="staff-grid" class="cards-grid"></div>
-        </section>
-
-        <!-- Vue Rendez-vous -->
+        <!-- 7. Rendez-vous -->
         <section id="view-appointments" class="view">
           <div class="toolbar">
             <div class="search-box">
@@ -234,19 +247,19 @@
           </div>
         </section>
 
-        <!-- Vue Lits & Chambres -->
+        <!-- 8. Lits & Chambres -->
         <section id="view-beds" class="view">
           <div class="toolbar">
             <div class="beds-legend">
               <span class="legend-item"><span class="dot dot-free"></span> Disponible</span>
               <span class="legend-item"><span class="dot dot-occupied"></span> Occupé</span>
-              <span class="legend-item"><span class="dot dot-maintenance"></span> Nettoyage / Maintenance</span>
+              <span class="legend-item"><span class="dot dot-maintenance"></span> Maintenance</span>
             </div>
             <select id="filter-bed-status" class="filter-select">
               <option value="all">Tous les lits</option>
               <option value="Disponible">Disponible</option>
               <option value="Occupé">Occupé</option>
-              <option value="Maintenance">Nettoyage / Maintenance</option>
+              <option value="Maintenance">Maintenance</option>
             </select>
             <button id="add-bed-btn" class="btn btn-primary">+ Ajouter un lit</button>
           </div>
@@ -271,7 +284,6 @@
     </div>
   </div>
 
-  <!-- Toast de notification -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="app.js"></script>
