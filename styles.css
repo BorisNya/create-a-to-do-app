@@ -161,6 +161,44 @@ textarea {
   font-weight: 500;
 }
 
+.alert-info {
+  background: var(--secondary-soft);
+  color: var(--secondary);
+  border: 1px solid #bae6fd;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.84rem;
+}
+
+.db-status-box {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.db-status-label {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.code-block {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 0.77rem;
+  overflow-x: auto;
+  max-height: 150px;
+  margin: 0;
+}
+
 /* Layout */
 .app-shell {
   display: flex;
